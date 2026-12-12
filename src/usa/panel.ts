@@ -188,7 +188,8 @@ export function createAtlasPanel(actions: AtlasActions) {
       known = true;
       delegation.clear();
       for (const member of members) {
-        if (!STATE[member.state]) continue;
+        // Someone who gave up a seat this Congress is still in the file, beside whoever took it: only who sits now counts.
+        if (!STATE[member.state] || member.left) continue;
         if (!delegation.has(member.state)) delegation.set(member.state, { senators: [], house: [] });
         const seats = delegation.get(member.state)!;
         (member.chamber === "Senate" ? seats.senators : seats.house).push(member);
