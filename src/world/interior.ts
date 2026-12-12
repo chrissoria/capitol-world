@@ -146,6 +146,22 @@ export class InteriorScene extends Phaser.Scene {
   private pz!: PanZoom;
   private ring!: Phaser.GameObjects.Image;
   private roomLabels: Phaser.GameObjects.Text[] = [];
+  /** Each room label's room, in world pixels across, so its name can wrap inside it. */
+  private roomWidths: number[] = [];
+  /** Words that say what is waiting here ("25 with the committee", "Calendar"), drawn large: they are what a visitor looks for. */
+  private signs: { label: Phaser.GameObjects.Text; px: number; base: number }[] = [];
+  /** The papers on the clerk's table: drawn larger when the camera is far out, so that they read as bills. */
+  private pile: Phaser.GameObjects.Image[] = [];
+  /**
+   * Whether a point is in a full chamber's rows of seats, where the members sit too close together to be drawn larger.
+   * Everyone else in the building, sitting or walking, is drawn at the one larger size.
+   */
+  private inSeats(x: number, y: number): boolean {
+    const hall = this.b.rooms.find((room) => room.key === "chamber");
+    return Boolean(hall) && x >= hall!.x * T && x <= (hall!.x + hall!.w) * T && y >= hall!.y * T && y <= (hall!.y + hall!.h) * T;
+  }
+  /** How much larger than life the people walking about are drawn when the camera is far out. */
+  private walkerScale = 1;
   private nameLabels: Phaser.GameObjects.Text[] = [];
   private lastZoom = -1;
   private lastLabelPass = 0;
@@ -237,9 +253,20 @@ export class InteriorScene extends Phaser.Scene {
         .setOrigin(0)
         .setDepth(DEPTH.sorted + ((row + 1) * T) / 10000);
     }
+    this.roomWidths = b.rooms.map((room) => room.w * T);
     this.roomLabels = b.rooms.map((room) =>
-      this.text((room.x + room.w / 2) * T, room.y * T + 9, room.label, room.key === "chamber" ? 12 : 10).setOrigin(0.5),
+      // A small room keeps the short of its name: "Speaker", not "Speaker's Office".
+      this.text((room.x + room.w / 2) * T, room.y * T + 9, room.label.replace(/[’']s Office$/, "").replace(/^Members[’'] Offices$/, "Offices"), room.key === "chamber" ? 12 : 10).setOrigin(0.5),
     );
+    // A row of rooms with the same name ("Offices") is named once, on the first of them.
+    const named = new Set<string>();
+    this.roomLabels.forEach((label) => {
+      if (named.has(label.text)) label.setData("repeat", true);
+      named.add(label.text);
+    });
+    // A room not open yet is veiled, so it falls back behind the rooms that are.
+    const veil = this.add.graphics().setDepth(DEPTH.sorted + 0.9);
+    for (const room of b.rooms) if (room.label === "Not open yet") veil.fillStyle(0x2e2a44, 0.45).fillRect(room.x * T, room.y * T, room.w * T, room.h * T);
     this.nameLabels = [];
     for (let i = 0; i < 70; i++) this.nameLabels.push(this.text(0, 0, "", 7).setOrigin(0.5, 0).setVisible(false));
 
@@ -253,7 +280,8 @@ export class InteriorScene extends Phaser.Scene {
     this.makeFloorPile();
     if (b.calendar) {
       const { x, y } = b.calendar;
-      this.text(x, y - 18, "Calendar", 7, PALETTE.yellow).setOrigin(0.5, 1).setDepth(DEPTH.emote);
+      const sign = this.text(x, y - 18, "Calendar", 7, PALETTE.yellow).setOrigin(0.5, 1).setDepth(DEPTH.emote);
+      this.signs.push({ label: sign, px: 15, base: 7 });
       const board = this.add.zone(x - 26, y - 18, 52, 34).setOrigin(0).setDepth(DEPTH.label).setInteractive({ cursor: "pointer" });
       board.setData("calendar", true);
     }
@@ -323,10 +351,13 @@ export class InteriorScene extends Phaser.Scene {
     const { x, y } = this.b.clerk;
     const depth = DEPTH.sorted + (y + 24) / 10000;
     for (let i = 0; i < Math.min(count, 7); i++) {
-      this.add.image(x - 30 + i * 10, y - (i % 2) * 2, `paper-${this.wing}`).setDepth(depth);
+      this.pile.push(this.add.image(x - 30 + i * 10, y - (i % 2) * 2, `paper-${this.wing}`).setDepth(depth));
     }
-    const label = this.text(x, y + (this.b.clerk.labelDy ?? -9), count ? `${count} ${caption}` : "", 7, PALETTE.yellow).setOrigin(0.5, 1);
+    // In a chamber the room's own name is just above the clerks' desk, so the count goes under the papers.
+    const under = this.b.clerk.labelDy === undefined;
+    const label = this.text(x, y + (under ? 9 : this.b.clerk.labelDy ?? -9), count ? `${count} ${caption}` : "", 7, PALETTE.yellow).setOrigin(0.5, under ? 0 : 1);
     label.setDepth(DEPTH.emote);
+    this.signs.push({ label, px: 18, base: 7 });
     const zone = this.add
       .zone(x - 40, y - 12, 80, 22)
       .setOrigin(0)
@@ -682,8 +713,9 @@ export class InteriorScene extends Phaser.Scene {
   /** Keep the things a figure carries (badge, papers) with it. */
   private attach(agent: Agent) {
     const { x, y } = agent.sprite;
-    agent.badge?.setPosition(x, y - SPRITE_H - 1);
-    if (!agent.member) agent.prop?.setPosition(x, y - SPRITE_H - 4);
+    const tall = SPRITE_H * agent.sprite.scaleY;
+    agent.badge?.setPosition(x, y - tall - 1);
+    if (!agent.member) agent.prop?.setPosition(x, y - tall - 4);
   }
 
   private walk(agent: Agent, dt: number) {
@@ -716,6 +748,12 @@ export class InteriorScene extends Phaser.Scene {
     const step = Math.floor(this.clock / 150);
     const showEmotes = this.cameras.main.zoom >= 0.9;
     for (const agent of this.agents.values()) {
+      // In a small room everyone is drawn larger; in a full chamber only those on the move, or the seats would overlap.
+      const size = this.agents.size < 60 || !this.inSeats(agent.sprite.x, agent.sprite.y) ? this.walkerScale : 1;
+      if (agent.sprite.scale !== size) {
+        agent.sprite.setScale(size);
+        this.attach(agent);
+      }
       if (agent.moving) this.walk(agent, dt);
       else if (this.clock >= agent.until) this.next(agent);
       if (agent.moving || agent.bob) agent.sprite.setOrigin(0.5, 1 + ((step + Math.floor(agent.phase)) % 2) * 0.045);
@@ -757,8 +795,29 @@ export class InteriorScene extends Phaser.Scene {
     this.lastZoom = zoom;
     const showBadges = zoom >= 1.6;
     for (const agent of this.agents.values()) agent.badge?.setVisible(showBadges);
-    const scale = Phaser.Math.Clamp(1 / zoom, 0.6, 2.4);
-    for (const label of this.roomLabels) label.setScale(scale).setVisible(zoom < 2.4);
+    // Room names keep one size on screen and wrap inside their room, so neighbours do not run together.
+    this.roomLabels.forEach((label, n) => {
+      // The room the building is for is named large; the rooms around it are quieter, and a room not open yet quieter still.
+      const room = this.b.rooms[n];
+      const main = room.key === "chamber" || room.key === "room";
+      const base = room.key === "chamber" ? 12 : 10;
+      const scale = (main ? 19 : 14) / (base * zoom);
+      label.setBackgroundColor(main ? "" : "rgba(46, 42, 68, 0.78)").setPadding(main ? 0 : 3, 1, main ? 0 : 3, 1);
+      label.setScale(scale).setAlpha(1).setWordWrapWidth(Math.max(30, (this.roomWidths[n] - 28) / scale)).setVisible(zoom < 2.4 && !label.getData("repeat"));
+    });
+    for (const sign of this.signs) {
+      sign.label.setScale(Math.max(1, sign.px / (sign.base * zoom)));
+      // Kept inside the building's walls.
+      const half = sign.label.displayWidth / 2;
+      const home = sign.label.getData("x") ?? sign.label.x;
+      sign.label.setData("x", home).setX(Phaser.Math.Clamp(home, half + 30, this.b.w * T - half - 30));
+    }
+    this.walkerScale = Phaser.Math.Clamp(1.6 / zoom, 1, 2.5);
+    const pileScale = Phaser.Math.Clamp(24 / (11 * zoom), 1.2, 3);
+    for (const paper of this.pile) paper.setScale(pileScale);
+    // The count under a chamber's pile keeps clear of the papers as they grow.
+    const pileLabel = this.signs.find((sign) => sign.px === 18)?.label;
+    if (pileLabel && pileLabel.originY === 0) pileLabel.setY(this.b.clerk.y + 6 * pileScale + 3);
   }
 
   /** Names for whoever is pointed at or selected, and, close up, for everyone on the move. */

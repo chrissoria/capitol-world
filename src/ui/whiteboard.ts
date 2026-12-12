@@ -66,7 +66,13 @@ const WHO: [BoardSpec["who"], string][] = [
   ["R", "Republicans only"],
   ["I", "Independents only"],
 ];
-const PEN = { black: "#2e2a44", R: "#d8433b", D: "#3a6fd8", I: "#3f8f4a", grey: "#8d98a8" };
+const PEN = { black: "#2e2a44", R: "#d8433b", D: "#3a6fd8", I: "#3f8f4a", grey: "#5d6779" };
+/** The top of a chart's scale, rounded up to a number a reader takes in at a glance: 482 becomes 500, and its half 250. */
+function niceTop(value: number): number {
+  const power = 10 ** Math.floor(Math.log10(value));
+  const step = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => m * power >= value) ?? 10;
+  return step * power;
+}
 const HAND = '"Marker Felt", "Chalkboard SE", "Comic Sans MS", "Segoe Print", cursive';
 
 interface Stroke {
@@ -248,7 +254,7 @@ export function createWhiteboard(root: HTMLElement, onChange: (open: boolean) =>
 
     const chart = chosenPlace();
     if (chart) {
-      const small = Math.max(11, Math.min(15, width / 42));
+      const small = Math.max(13, Math.min(17, width / 38));
       write(chart.title, 18, 30, Math.max(15, Math.min(24, width / 26)), PEN.black, "left");
       write(chart.caption, 18, 30 + small * 1.5, small, PEN.grey, "left");
       const show = (value: number) =>
@@ -258,7 +264,7 @@ export function createWhiteboard(root: HTMLElement, onChange: (open: boolean) =>
       const right = width - 20;
       const top = 30 + small * 1.5 + 34;
       const bottom = height - 44;
-      const max = Math.max(1e-9, ...chart.bars.map((bar) => bar.value)) * 1.12;
+      const max = niceTop(Math.max(1e-9, ...chart.bars.map((bar) => bar.value)) * 1.05);
       if (chart.sideways) {
         const rowH = (bottom - top + 10) / chart.bars.length;
         const x0 = Math.min(width * 0.36, 200);
@@ -301,7 +307,7 @@ export function createWhiteboard(root: HTMLElement, onChange: (open: boolean) =>
     const [, title, stage] = measures.find(([key]) => key === spec.measure) ?? measures[0];
     const split = splits.find(([key]) => key === spec.across)![1];
     const only = spec.who && spec.across !== "party" ? `, ${WHO.find(([key]) => key === spec.who)![1]}` : "";
-    const small = Math.max(11, Math.min(15, width / 42));
+    const small = Math.max(13, Math.min(17, width / 38));
     write(`${title} ${split}${only}`, 18, 30, Math.max(15, Math.min(24, width / 26)), PEN.black, "left");
     const range = data.ready ? yearRange(data.rows) : { low: "", high: "", narrowed: false };
     const span = range.narrowed ? `, ${range.low === range.high ? range.low : `${range.low} to ${range.high}`} only` : "";
@@ -369,7 +375,7 @@ export function createWhiteboard(root: HTMLElement, onChange: (open: boolean) =>
         const groups = groupBy((row) => (!party || row.party === party ? key(row) : ""));
         return keys.map((k) => valueOf(groups.get(k) ?? []));
       });
-      const max = Math.max(1e-9, ...points.flat()) * 1.1;
+      const max = niceTop(Math.max(1e-9, ...points.flat()) * 1.05);
       axes(max);
       const xOf = (i: number) => left + 14 + ((right - left - 28) * i) / Math.max(1, keys.length - 1);
       series.forEach((party, s) => {
@@ -406,7 +412,7 @@ export function createWhiteboard(root: HTMLElement, onChange: (open: boolean) =>
       write("Nothing to count here.", width / 2, height / 2, 20, PEN.grey);
       return { strokes, notes, summary: "No measures match" };
     }
-    const max = Math.max(1e-9, ...bars.map((bar) => bar.value)) * 1.12;
+    const max = niceTop(Math.max(1e-9, ...bars.map((bar) => bar.value)) * 1.05);
     if (spec.across === "area") {
       // Sideways, so the long names fit.
       const rowH = (bottom - top + 10) / bars.length;

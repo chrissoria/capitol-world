@@ -63,6 +63,8 @@ export interface AtlasHooks {
 }
 
 const FONT = '"Trebuchet MS", "Verdana", sans-serif';
+/** A gold star leads into a world, the one thing on the map worth clicking first: it is drawn half again as large. */
+const starSize = (spec: StarSpec) => (spec.mark === "small-triangle" ? 1.1 : spec.gold ? 1.6 : 0.85);
 const DEPTH = { sea: 0, land: 1, glow: 2, outline: 3, line: 4, star: 5, name: 6, caption: 7 };
 const MIN_ZOOM = 0.12;
 const MAX_ZOOM = 5;
@@ -183,7 +185,7 @@ export class AtlasScene extends Phaser.Scene {
     for (const spec of view.names) {
       const shape = sheet.shapes.get(spec.id);
       if (!shape) continue;
-      const text = this.text("", spec.at || spec.column !== undefined ? 13 : 12);
+      const text = this.text("", spec.at || spec.column !== undefined ? 14 : 13);
       const sizeOf = (value: string) => {
         text.setText(value || " ");
         return { w: value ? text.width : 0, h: text.height };
@@ -195,10 +197,10 @@ export class AtlasScene extends Phaser.Scene {
       if (spec.at) text.setPosition(spec.at.x * CELL, spec.at.y * CELL);
       this.names.push({ spec, text, shape, full, short, showing: "short" });
     }
-    if (view.heading) this.heading = this.text(view.heading.text, 11).setOrigin(0.5, 0).setPosition(view.heading.x * CELL, view.heading.y * CELL);
+    if (view.heading) this.heading = this.text(view.heading.text, 13).setOrigin(0.5, 0).setPosition(view.heading.x * CELL, view.heading.y * CELL);
     for (const spec of view.stars) {
       const image = this.add.image(spec.x * CELL, spec.y * CELL, `${spec.mark ?? "star"}${spec.gold ? "-gold" : ""}${spec.big ? "-big" : ""}`).setDepth(DEPTH.star);
-      this.stars.push({ spec, image, reach: spec.big ? 14 : 9 });
+      this.stars.push({ spec, image, reach: (spec.big ? 14 : 9) * Math.max(1, starSize(spec)) });
     }
 
     const pad = 1200; // room to centre the map in a tall or wide window
@@ -254,7 +256,7 @@ export class AtlasScene extends Phaser.Scene {
     this.hovered = hit;
     this.input.setDefaultCursor(hit ? "pointer" : "default");
     this.glow.clear();
-    for (const star of this.stars) star.image.setScale((hit?.kind === "star" && hit.id === star.spec.id ? 1.35 : 1) / zoom);
+    for (const star of this.stars) star.image.setScale(((hit?.kind === "star" && hit.id === star.spec.id ? 1.35 : 1) * starSize(star.spec)) / zoom);
     const label = hit && this.view ? this.view.caption(hit) : "";
     this.caption.setText(label).setVisible(Boolean(label));
     const shape = hit?.kind === "place" ? this.view?.sheet.shapes.get(hit.id) : undefined;
@@ -291,7 +293,7 @@ export class AtlasScene extends Phaser.Scene {
     if (star) {
       for (const [color, thickness] of [[INK, 6 / zoom], [YELLOW, 3 / zoom]] as const) {
         this.outline.lineStyle(thickness, color, 1);
-        this.outline.strokeCircle(star.image.x, star.image.y, (star.spec.big ? 19 : 12) / zoom);
+        this.outline.strokeCircle(star.image.x, star.image.y, ((star.spec.big ? 19 : 12) * starSize(star.spec)) / zoom);
       }
     }
   }
@@ -306,7 +308,7 @@ export class AtlasScene extends Phaser.Scene {
     const zoom = this.cameras.main.zoom;
     this.caption.setScale(1 / zoom);
     this.heading?.setScale(1 / zoom);
-    for (const star of this.stars) star.image.setScale(1 / zoom);
+    for (const star of this.stars) star.image.setScale(starSize(star.spec) / zoom);
     this.lines.clear();
     const inColumn = this.names.filter((name) => name.spec.column !== undefined).sort((a, b) => a.spec.column! - b.spec.column!);
     const placed: { name: Name; x: number; y: number; w: number; h: number }[] = [];
@@ -343,7 +345,7 @@ export class AtlasScene extends Phaser.Scene {
       const x = (shape.heart.x + 0.5) * CELL;
       let y = (shape.heart.y + 0.5) * CELL;
       for (const star of this.stars) {
-        const radius = star.spec.big ? 12 : 7;
+        const radius = (star.spec.big ? 12 : 7) * starSize(star.spec);
         if (Math.abs(star.image.x - x) * zoom >= size.w / 2 + radius || Math.abs(star.image.y - y) * zoom >= size.h / 2 + radius - 3) continue;
         y = star.image.y + ((y <= star.image.y ? -1 : 1) * (size.h / 2 + radius - 2)) / zoom;
       }
@@ -360,6 +362,13 @@ export class AtlasScene extends Phaser.Scene {
   }
 
   update() {
+    // The gold stars, the ways into a world, breathe a little so that the eye finds them first.
+    const now = this.cameras.main.zoom;
+    const beat = 1 + 0.14 * Math.sin(this.time.now / 260);
+    for (const star of this.stars) {
+      if (!star.spec.gold || star.spec.mark === "small-triangle" || star.spec.mark === "dot" || (this.hovered?.kind === "star" && this.hovered.id === star.spec.id)) continue;
+      star.image.setScale((starSize(star.spec) * beat) / now);
+    }
     const zoom = this.cameras.main.zoom;
     if (zoom === this.lastZoom) return;
     this.lastZoom = zoom;

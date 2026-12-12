@@ -78,8 +78,8 @@ function stateView(place: StateInfo, file: StateFile, chambers: Record<string, C
   });
   return {
     sheet,
-    // No county wears its name: some would fit and most would not. Each is named beside the pointer instead.
-    names: [],
+    // A county wears its name where it fits; the rest are named beside the pointer.
+    names: file.ids.map((fips) => ({ id: fips, full: name(fips).replace(/ County$/, ""), short: "" })),
     stars: [{ id: place.code, x: file.capital[0], y: file.capital[1], gold: Boolean(place.world), big: true }, ...boards],
     tiny: 4,
     caption: (hit) => (hit.kind !== "star" ? name(hit.id) : hit.id === place.code ? capitalLine(place) : chambers[hit.id]?.name ?? name(hit.id)),

@@ -2,7 +2,7 @@
   --ink: #2e2a44;
   --paper: #fbf6e6;
   --paper-edge: #e3d8b8;
-  --muted: #6b6680;
+  --muted: #4b465d; /* dark enough for help text to be read on the cream paper */
   --accent: #2f9e8f;
   --accent-ink: #ffffff;
   --house: #2f9e8f;
@@ -78,12 +78,12 @@ body {
 
 #hud-title strong {
   display: block;
-  font-size: 16px;
+  font-size: 19px;
   letter-spacing: 0.5px;
 }
 
 #stamp {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -122,6 +122,12 @@ body {
   gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+/* A pale ring round the controls, so they keep their edge on the dark floor round a building's plan as on the grass. */
+#hud-buttons button,
+#hud-title {
+  box-shadow: 2px 2px 0 var(--ink), 0 0 0 2px rgba(251, 246, 230, 0.6);
 }
 
 button {
@@ -164,15 +170,15 @@ select:focus-visible {
   border-radius: 6px;
   padding: 6px 12px 8px;
   font-weight: bold;
-  font-size: 13px;
+  font-size: 15px;
   text-align: center;
-  min-width: 190px;
+  min-width: 220px;
 }
 
 #clock-bar {
-  height: 4px;
-  margin-top: 5px;
-  background: #57526e;
+  height: 9px;
+  margin-top: 6px;
+  background: #7a7494;
   border-radius: 2px;
   overflow: hidden;
 }
@@ -201,7 +207,7 @@ select:focus-visible {
 
 #almanac {
   position: absolute;
-  right: 0;
+  right: 14px;
   top: 100px; /* below the buttons, which take two rows on a narrow screen */
   padding: 0;
   border: 0;
@@ -209,7 +215,7 @@ select:focus-visible {
   box-shadow: none;
   cursor: pointer;
   /* Half of it is past the map's edge until it is called out, as the guide's body is under the corner below. */
-  transform: translateX(46%) rotate(-9deg);
+  transform: translateX(0) rotate(-7deg);
   transition: transform 0.28s cubic-bezier(0.34, 1.7, 0.64, 1);
 }
 
@@ -226,6 +232,22 @@ select:focus-visible {
 #almanac canvas {
   display: block;
   image-rendering: pixelated;
+}
+
+/* The book is named under it, so it reads as something to open and not as a stray picture. */
+#almanac::after {
+  content: "Almanac";
+  position: absolute;
+  left: 50%;
+  bottom: -20px;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #fff;
+  background: var(--ink);
+  border-radius: 8px;
+  white-space: nowrap;
 }
 
 #almanac .almanac-words {
@@ -602,7 +624,7 @@ select:focus-visible {
 
 #guide {
   position: absolute;
-  left: -18px;
+  left: 0;
   bottom: 0;
   padding: 0;
   border: 0;
@@ -610,7 +632,7 @@ select:focus-visible {
   box-shadow: none;
   cursor: pointer;
   /* Only the top of its head and its bill show until it is called up. */
-  transform: translateY(calc(100% - 34px));
+  transform: translateY(calc(100% - 120px));
   transition: transform 0.28s cubic-bezier(0.34, 1.7, 0.64, 1);
 }
 
@@ -695,12 +717,12 @@ select:focus-visible {
   min-height: 0;
   overflow-y: auto;
   padding: 14px;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
 }
 
 .tab h2 {
-  font-size: 17px;
+  font-size: 20px;
   margin: 0 0 4px;
   line-height: 1.25;
 }
@@ -726,7 +748,7 @@ select:focus-visible {
 }
 
 .note {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -844,9 +866,18 @@ select:focus-visible {
   font-weight: bold;
 }
 
+/* A long title in a list is cut to three lines: the whole of it is on the bill's own card. */
+.list li > button > .row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
 .list .row-sub {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -935,7 +966,7 @@ a {
 }
 
 .meter {
-  height: 8px;
+  height: 12px;
   margin: 3px 0;
   background: var(--paper-edge);
   border: 2px solid var(--ink);
@@ -1023,15 +1054,15 @@ a {
 
 .explain {
   margin: 8px 0;
-  border: 2px solid var(--paper-edge);
+  border: 2px solid #b9d3e3; /* a pale blue edge, the colour of its words: it opens, like a link */
   border-radius: 6px;
   background: #fffdf4;
 }
 
 .explain summary {
   cursor: pointer;
-  padding: 6px 10px;
-  font-size: 13px;
+  padding: 7px 10px;
+  font-size: 14px;
   font-weight: bold;
   color: #1d6e9c;
 }
@@ -1042,7 +1073,7 @@ a {
 
 .explain p {
   margin: 8px 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .explain summary:focus-visible {
@@ -1156,7 +1187,7 @@ button.quiet {
   border: 0;
   box-shadow: none;
   background: none;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: normal;
   color: #1d6e9c;
   text-decoration: underline;
@@ -1484,6 +1515,9 @@ button.quiet:active {
 .pair select {
   flex: 1;
   min-width: 0;
+  padding-left: 6px;
+  padding-right: 2px;
+  font-size: 14px; /* "119th · 2025–now" whole, two to a row */
 }
 
 .plain-row {
@@ -1640,8 +1674,8 @@ label.check input {
   width: auto;
   max-width: 100%;
   margin: 0;
-  padding: 3px 6px;
-  font-size: 12px;
+  padding: 4px 7px;
+  font-size: 14px;
   background: #fff7c9;
   border: 2px solid var(--ink);
   border-radius: 2px;
@@ -1743,7 +1777,7 @@ label.check input {
   grid-row: 2;
   margin: 0;
   padding: 0 16px;
-  font-size: 11px;
+  font-size: 13.5px;
   color: var(--muted);
 }
 
@@ -1816,4 +1850,10 @@ button.door {
   width: 100%;
   background: var(--gold, #e0aa3e);
   text-align: center;
+}
+
+/* A way out to another map is a plain button, so it does not outrank what this map is showing. */
+button.door.away {
+  background: var(--paper);
+  font-weight: bold;
 }

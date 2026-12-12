@@ -302,7 +302,8 @@ export function createPanel(world: World, actions: PanelActions, def: WorldDef) 
         ? `Click a paper or a building. The ${leg!.chambers.House}, the ${leg!.chambers.Senate} and every committee open up so you can go inside. Drag to move around; scroll or pinch to zoom.`
         : def.room ? def.room.hint() : "Click a paper or a building. Drag to move around; scroll or pinch to zoom."),
       ...def.doors.filter((door) => door.site.startsWith("gate")).map((door) => {
-        const go = el("button", { type: "button", class: "door" }, door.label);
+        // A way out to another map: offered, but quieter than what this map is showing.
+        const go = el("button", { type: "button", class: "door away" }, door.label);
         go.addEventListener("click", () => actions.travel(door.to));
         return el("p", {}, go);
       }),

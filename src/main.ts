@@ -96,7 +96,7 @@ const roomTrack = () => (/^06\d{3}$/.test(shownPlace ?? "") ? "county-ca" : "com
 function wireMusic() {
   const musicButton = $<HTMLButtonElement>("music");
   const showMusic = () => {
-    musicButton.textContent = music.enabled ? "♪ On" : "♪ Off";
+    musicButton.textContent = music.enabled ? "♪ Music on" : "♪ Music off";
     musicButton.setAttribute("aria-pressed", String(music.enabled));
     musicButton.setAttribute("aria-label", music.enabled ? "Music is on. Turn it off" : "Music is off. Turn it on");
   };
