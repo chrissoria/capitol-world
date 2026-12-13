@@ -20,7 +20,7 @@ import {
 import type { Wing } from "./building";
 import { ERA } from "./era";
 import { InteriorScene } from "./interior";
-import { MAP_H, MAP_W, TILE, anchorOf, buildLayout, route, siteKeyFor, type Layout, type Site } from "./layout";
+import { CORE_STYLES, MAP_H, MAP_W, TILE, anchorOf, buildLayout, route, siteKeyFor, type Layout, type Site } from "./layout";
 
 export type Target =
   | { type: "bill"; id: string }
@@ -332,7 +332,7 @@ export class WorldScene extends Phaser.Scene {
     const pad = 900; // room to centre the map in a tall or wide window
     camera.setBounds(-pad, -pad, MAP_W * TILE + pad * 2, MAP_H * TILE + pad * 2);
     camera.setRoundPixels(true);
-    this.fitWorld(0);
+    this.openingView(0);
     this.scale.on("resize", (size: Phaser.Structs.Size, _base: unknown, _display: unknown, previousWidth: number, previousHeight: number) => {
       // Keep looking at the same spot when the window (or the panel) changes size.
       if (camera.panEffect.isRunning && this.selected) this.select(this.selected);
@@ -392,9 +392,33 @@ export class WorldScene extends Phaser.Scene {
 
   fitWorld(duration = 500) {
     if (this.inside) return this.interior.fit(duration);
+    this.flyTo((MAP_W * TILE) / 2, (MAP_H * TILE) / 2, this.fitZoom(), duration);
+  }
+
+  /** The zoom at which the whole map fits the screen. */
+  private fitZoom(): number {
     const camera = this.cameras.main;
-    const zoom = Phaser.Math.Clamp(Math.min(camera.width / (MAP_W * TILE), camera.height / (MAP_H * TILE)), MIN_ZOOM, MAX_ZOOM);
-    this.flyTo((MAP_W * TILE) / 2, (MAP_H * TILE) / 2, zoom, duration);
+    return Phaser.Math.Clamp(Math.min(camera.width / (MAP_W * TILE), camera.height / (MAP_H * TILE)), MIN_ZOOM, MAX_ZOOM);
+  }
+
+  /**
+   * Where a visit starts: close enough that the bills show as papers and the people at their own size, on the heart of
+   * the campus (the White House, the two chambers' doors, the calendars, the first committees). The rest of the map is
+   * a zoom out away, and "Fit to screen" shows all of it.
+   */
+  private openingView(duration = 500) {
+    const camera = this.cameras.main;
+    // The heart of the map, whole: the buildings across the top, the chambers, their inboxes and calendars, and the mall.
+    const core = [...this.layout.sites.values()].filter((site) => CORE_STYLES.includes(site.style));
+    const left = Math.min(...core.map((site) => site.rect.x)) - 1;
+    const right = Math.max(...core.map((site) => site.rect.x + site.rect.w)) + 1;
+    const top = Math.min(...core.map((site) => site.rect.y));
+    const bottom = Math.max(...core.map((site) => site.lane)) + 1;
+    const hud = 100; // the title card and buttons over the top of the map, in screen pixels
+    const foot = 130; // the hint and the date at its foot
+    const zoom = Phaser.Math.Clamp(Math.min(camera.width / ((right - left) * TILE), (camera.height - hud - foot) / ((bottom - top) * TILE)), this.fitZoom(), 1);
+    const viewTop = top * TILE - hud / zoom;
+    this.flyTo(((left + right) / 2) * TILE, viewTop + camera.height / zoom / 2, zoom, duration);
   }
 
   /** Bring a building into view on the map, without selecting it. */
@@ -707,7 +731,10 @@ export class WorldScene extends Phaser.Scene {
     const zoom = this.cameras.main.zoom;
     if (!force && Math.abs(zoom - this.lastZoom) < 0.001) return;
     this.lastZoom = zoom;
-    const showPapers = zoom >= 0.7;
+    // Far out (the whole map) each building shows a count; from the opening view in, the papers themselves show, with
+    // the count beside them until the camera is close enough to see every sheet.
+    const showPapers = zoom >= 0.55;
+    const showCounts = zoom < 1.1;
     // Text keeps one size on screen, whatever the zoom: `onScreen(px, base)` is the scale that draws a font of `base` at `px`.
     // What a newcomer needs (the chambers, the counts, the big buildings) is drawn large; close up it grows a little more.
     const onScreen = (px: number, base: number) => px / (base * zoom);
@@ -726,9 +753,12 @@ export class WorldScene extends Phaser.Scene {
       if (view.major) {
         // A building too small on screen for its name keeps only its count until the camera comes closer.
         const scale = onScreen(15 * grow, 11);
-        const roomy = pw * zoom >= 40 || showPapers;
+        // Far out, the small buildings on the mall stand too close for names: their counts stay, and the panel names them.
+        const crowded = !showPapers && ["inbox", "archive", "hall", "conference"].includes(view.site.style);
+        const roomy = (pw * zoom >= 40 || showPapers) && !crowded;
         // On a building too short on screen for a name and a count, the name stands above the roof.
-        const short = !showPapers && view.count.text !== "" && view.site.rect.h * TILE * zoom < 34;
+        // An inbox is too small for a name and a count on its front: its name stands above its roof at every zoom.
+        const short = view.site.style === "inbox" || (!showPapers && view.count.text !== "" && view.site.rect.h * TILE * zoom < 34);
         const py = view.site.rect.y * TILE;
         view.label.setOrigin(0.5, short ? 1 : 0).setY(short ? py - 1 : py + (view.site.style === "chamber" ? 34 : 10));
         view.label.setVisible(!isChamber && roomy).setScale(scale);
@@ -737,7 +767,7 @@ export class WorldScene extends Phaser.Scene {
         // together; close up, the full name on its roof.
         const far = !showPapers;
         // Close up, the full name if it fits on one line across the roof; otherwise the plain word.
-        const text = far || view.site.short.length > 16 ? view.tiny! : view.site.short;
+        const text = far || showCounts || view.site.short.length > 16 ? view.tiny! : view.site.short;
         if (view.label.text !== text) view.label.setText(text);
         let scale = onScreen(far ? 12.5 : 11.5 * grow, 9);
         if (far) {
@@ -754,26 +784,32 @@ export class WorldScene extends Phaser.Scene {
       }
       // The memorial's count is of bills that are over: it is drawn smaller and paler than the counts of bills still moving.
       const over = view.site.style === "memorial";
-      const counting = !showPapers && !isChamber && view.count.text !== "";
+      const counting = showCounts && view.count.text !== "";
       // A busier building has a bigger number, so the eye goes to where the bills are.
       const n = Number(view.count.text.replace(/\D/g, "")) || 0;
       // Committees are many and come below the stages a bill passes through, so their numbers are a size smaller.
       const none = n === 0;
-      const px = none ? 12 : over ? 18 : view.major ? 17 + Math.min(9, Math.log2(n + 1) * 1.4) : 13 + Math.min(12, Math.log2(n + 1) * 2.2);
+      const px = none ? 14 : over ? 18 : view.major ? 17 + Math.min(9, Math.log2(n + 1) * 1.4) : 13 + Math.min(12, Math.log2(n + 1) * 2.2);
       // A committee's few bills are counted in cream, its many in yellow: the big piles are what jumps out.
-      view.count.setVisible(counting).setScale(onScreen(px, 13)).setColor(none ? "#ece8f4" : !view.major && n < 5 ? "#f6f0dc" : PALETTE.yellow);
+      view.count.setVisible(counting).setScale(onScreen(px, 13)).setColor(none ? "#ffffff" : !view.major && n < 5 ? "#f6f0dc" : PALETTE.yellow);
       // The stages every bill passes through (calendars, the conference, the White House...) wear their count on a dark
       // sign; the many committees have the bare number. The path stands out from the grid.
       view.count.setBackgroundColor(view.major && !over ? "rgba(46, 42, 68, 0.85)" : "").setPadding(view.major && !over ? 3 : 0, 0, view.major && !over ? 3 : 0, 0);
       const papered = counting && !over && !none && view.major; // a committee's number needs no paper beside it: the hint says what it counts
       const shift = papered ? onScreen(10, 1) : 0; // room for the paper on the count's left
       view.count.setX(view.site.rect.x * TILE + pw / 2 + shift);
+      // A committee's count sits mid-roof far out (its name is under the building), and low on the front closer in,
+      // under the name on its roof.
+      if (!view.major) view.count.setY((view.site.rect.y + view.site.rect.h * (showPapers ? 0.72 : 0.5)) * TILE);
+      // A chamber's count, of the bills on its floor, stands on its front steps.
+      if (isChamber) view.count.setY((view.site.rect.y + view.site.rect.h * 0.84) * TILE);
       view.icon
         .setVisible(papered)
         .setScale(onScreen(21, 11)) // a sheet as tall as the number: the count is of papers
         .setPosition(view.count.x - view.count.displayWidth / 2 - onScreen(11, 1), view.count.y);
     }
     this.actorScale = Phaser.Math.Clamp(2.4 / zoom, 1, 7.5);
+    this.placeSignposts(showPapers && showCounts, zoom);
     this.shadeIdle(!showPapers);
   }
 
@@ -803,24 +839,38 @@ export class WorldScene extends Phaser.Scene {
   private beckon?: Phaser.GameObjects.Graphics;
   private picked = false;
   private guide?: Phaser.GameObjects.Text;
+  private guideSince?: number;
   private drawBeckon(time: number) {
+    // The words for a first visit stay a little while, then step aside even if nothing has been clicked.
+    this.guideSince ??= time;
+    if (time - this.guideSince > 12000) this.guide?.setVisible(false);
     if (this.picked || this.inside) {
       this.beckon?.clear();
       this.guide?.setVisible(false);
       return;
     }
-    // Words on the lawn under the buildings, for a first visit: what to do, and what the numbers are.
-    if (!this.guide) {
-      const sites = [...this.layout.sites.values()];
-      const bottom = Math.max(...sites.map((site) => site.rect.y + site.rect.h)) + 5;
-      this.guide = this.text((MAP_W * TILE) / 2, bottom * TILE, "Click a building to look inside.\nEach yellow number is a pile of bills waiting there.\nA gold frame marks the three busiest committees.", 12)
-        .setOrigin(0.5, 0)
-        .setStroke(PALETTE.ink, 0)
-        .setBackgroundColor("rgba(46, 42, 68, 0.85)")
-        .setPadding(10, 6, 10, 6)
-        .setLineSpacing(4);
-    }
-    this.guide.setVisible(true).setScale(16 / (12 * this.cameras.main.zoom));
+    // Words for a first visit, kept at the foot of the screen above the date: what to do, and what there is to see.
+    this.guide ??= this.text(0, 0, "", 12)
+      .setOrigin(0.5, 1)
+      .setStroke(PALETTE.ink, 0)
+      .setBackgroundColor("rgba(46, 42, 68, 0.85)")
+      .setPadding(10, 6, 10, 6)
+      .setLineSpacing(4)
+      .setDepth(DEPTH.label + 2);
+    const camera = this.cameras.main;
+    const close = camera.zoom > this.fitZoom() * 1.4;
+    const words = close
+      ? "Click a building to look inside. The papers are bills waiting there.\nZoom out (−) or press Fit to screen to see every committee."
+      : "Click a building to look inside.\nEach yellow number is a pile of bills; gold frames mark the busiest committees.";
+    if (this.guide.text !== words) this.guide.setText(words);
+    const view = camera.worldView;
+    // Close up it sits at the foot, over the lawn under the calendars; far out, at the head, over the woods above the map.
+    if (time - this.guideSince > 12000) return;
+    this.guide
+      .setOrigin(0.5, close ? 1 : 0)
+      .setVisible(true)
+      .setScale(15 / (12 * camera.zoom))
+      .setPosition(view.centerX, close ? view.bottom - 76 / camera.zoom : view.top + 128 / camera.zoom);
     this.beckon ??= this.add.graphics().setDepth(DEPTH.ring);
     const alpha = 0.75 + 0.25 * Math.sin(time / 300);
     const width = 4 / this.cameras.main.zoom;
@@ -828,6 +878,39 @@ export class WorldScene extends Phaser.Scene {
     for (const chamber of ["House", "Senate"] as const) {
       const rect = this.layout.chambers[chamber];
       if (rect) this.beckon.strokeRoundedRect(rect.x * TILE - 6, rect.y * TILE - 6, rect.w * TILE + 12, rect.h * TILE + 12, 10);
+    }
+  }
+
+  /**
+   * Signs on the road under each calendar, from the opening view in, for what lies below it out of sight: so many bills
+   * in that chamber's committees, and so many at its desk waiting to be sent to one.
+   */
+  private signposts = new Map<string, Phaser.GameObjects.Text>();
+  private placeSignposts(on: boolean, zoom: number) {
+    for (const wing of ["House", "Senate"] as const) {
+      const calendar = this.layout.sites.get(`calendar:${wing}`);
+      if (!calendar) continue;
+      let sign = this.signposts.get(wing);
+      if (!sign) {
+        sign = this.text(0, 0, "", 12, PALETTE.yellow)
+          .setOrigin(0.5, 0)
+          .setStroke(PALETTE.ink, 0)
+          .setBackgroundColor("rgba(46, 42, 68, 0.85)")
+          .setPadding(8, 3, 8, 3);
+        this.signposts.set(wing, sign);
+      }
+      const number = (text: string) => Number(text.replace(/\D/g, "")) || 0;
+      let inCommittee = 0;
+      for (const view of this.siteViews.values()) if (!view.major && view.site.wing === wing) inCommittee += number(view.count.text);
+      const atDesk = number(this.siteViews.get(`referral_desk:${wing}`)?.count.text ?? "");
+      const bills = (n: number) => `${n.toLocaleString()} ${n === 1 ? "bill" : "bills"}`;
+      const parts = [inCommittee ? `${bills(inCommittee)} in committee` : "", atDesk ? `${atDesk.toLocaleString()} at the desk` : ""].filter(Boolean);
+      const words = parts.length ? `▼ ${parts.join(" · ")}` : "";
+      if (sign.text !== words) sign.setText(words);
+      sign
+        .setVisible(on && words !== "")
+        .setScale(14 / (12 * zoom))
+        .setPosition((calendar.rect.x + calendar.rect.w / 2) * TILE, (calendar.lane + 1.6) * TILE);
     }
   }
 
@@ -1185,7 +1268,7 @@ export class WorldScene extends Phaser.Scene {
   private followWalkers() {
     const big = this.actorScale;
     const zoom = this.cameras.main.zoom;
-    const tagScale = 10.5 / (7 * zoom); // about 10px on screen, on a dark pill: a person's name, quieter than the person
+    const tagScale = 12 / (7 * zoom); // about 12px on screen, on a dark pill
     for (const [id, walker] of this.walkers) {
       const sprite = this.memberSprites.get(id)!;
       sprite.setScale(big);

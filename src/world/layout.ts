@@ -1,19 +1,25 @@
-// The map, in tiles. The White House stands alone across the top, with the
-// Supreme Court beside it; everything below is Congress: the House wing on the
-// west, the Senate wing mirrored on the east, a mall between them, and the
-// buildings both chambers share out at the sides. Bills travel from the
-// hoppers at the bottom toward the top.
+// The map, in tiles. The White House stands across the top, between the way to
+// the map of the country and the Supreme Court; everything below is Congress.
+// The heart of it is compact, so a visit can open on all of it at once: the
+// two chambers either side of the mall, each with its inbox and calendar, and
+// the conference, the law archive and the resolutions hall on the mall itself.
+// The committees stand in their own districts below a road, the hoppers below
+// them, and the library and the memorial out at the sides. Bills travel from
+// the hoppers at the bottom toward the top.
 
 import type { Chamber, Committee } from "../data/types";
 
 export const TILE = 16;
 export const MAP_W = 176;
-export const MAP_H = 104;
+export const MAP_H = 118;
 export const AVENUE_HOUSE = 80; // two tiles wide: 80 and 81
 export const AVENUE_SENATE = 94; // 94 and 95
 export const AVENUE_TOP = 18; // the street in front of the White House
-export const AVENUE_BOTTOM = 100;
-const CROSSINGS = [AVENUE_TOP, 45, 99];
+export const AVENUE_BOTTOM = 113;
+const CROSSINGS = [AVENUE_TOP, 45, 112];
+/** The first row of committees: below the road under the calendars, out of the opening view. */
+const DISTRICT_TOP = 74;
+const HOPPER_Y = 106;
 
 export interface Rect {
   x: number;
@@ -138,12 +144,15 @@ function shortName(name: string): string {
     .replace(/ and /g, " & ");
 }
 
+/** The sites a visit opens on: the heart of the map, which the camera frames whole. */
+export const CORE_STYLES: SiteStyle[] = ["whitehouse", "mansion", "court", "atlas", "chamber", "inbox", "calendar", "conference", "archive", "hall"];
+
 /** The executive's place at the head of the avenues, where Congress's map has the White House. */
 export const EXECUTIVE_RECT: Rect = { x: 72, y: 3, w: 32, h: 14 };
 
 /** The way out to the map of the United States: a board on the lawn to the west of the executive. */
 export function atlasGate(): Site {
-  const atlas = makeSite("gate-usa", "atlas", "Map of the United States", "U.S. Map", "Center", { x: 28, y: 6, w: 24, h: 11 }, { x: 34, w: 12 });
+  const atlas = makeSite("gate-usa", "atlas", "Map of the United States", "U.S. Map", "Center", { x: 47, y: 6, w: 22, h: 11 }, { x: 52, w: 12 });
   atlas.travel = "usa";
   return atlas;
 }
@@ -158,22 +167,21 @@ export function buildLayout(committees: Committee[], plan?: Plan): Layout {
   else {
     // The other two branches, across the top.
     add(makeSite("president", "whitehouse", "White House", "White House", "Center", EXECUTIVE_RECT, { x: 80, w: 16 }));
-    add(makeSite("court", "court", "Supreme Court", "Supreme Court", "Center", { x: 124, y: 6, w: 24, h: 11 }, { x: 130, w: 12 }));
+    add(makeSite("court", "court", "Supreme Court", "Supreme Court", "Center", { x: 107, y: 6, w: 22, h: 11 }, { x: 112, w: 12 }));
     // The way out to the map of the United States, on the lawn the other side of the White House from the court.
     add(atlasGate());
   }
 
-  // What the chambers share, out at the sides: beside each chamber, on the street the mall crosses,
-  // and below those, beside the calendars.
-  const beside: Rect = { x: 3, y: 36, w: 16, h: 8 };
-  const below: Rect = { x: 3, y: 47, w: 16, h: 7 };
-  add(makeSite("adopted", "hall", ...shared("adopted", "Resolutions Hall", "Resolutions"), "Center", beside));
-  add(makeSite("law", "archive", ...shared("law", "Law Archive", "Law Archive"), "Center", mirror(beside)));
-  add({ ...makeSite("library", "library", ...shared("library", "Library of Congress", "Library"), "Center", below), reach: "House" });
-  add({ ...makeSite("memorial", "memorial", ...shared("memorial", "Bill Memorial", "Bill Memorial"), "Center", mirror(below)), reach: "Senate" });
+  // Where a bill ends, on the mall under the conference: made law, or adopted as a resolution.
+  add(makeSite("law", "archive", ...shared("law", "Law Archive", "Law Archive"), "Center", { x: 83, y: 31, w: 10, h: 5 }));
+  add(makeSite("adopted", "hall", ...shared("adopted", "Resolutions Hall", "Resolutions"), "Center", { x: 83, y: 39, w: 10, h: 5 }));
+  // Out at the sides, beside the chambers: the library and the memorial, for the visitor who goes looking.
+  const beside: Rect = { x: 22, y: 36, w: 16, h: 8 };
+  add({ ...makeSite("library", "library", ...shared("library", "Library of Congress", "Library"), "Center", beside), reach: "House" });
+  add({ ...makeSite("memorial", "memorial", ...shared("memorial", "Bill Memorial", "Bill Memorial"), "Center", mirror(beside)), reach: "Senate" });
   add(makeSite("conference", "conference", ...shared("conference", "Conference Room", "Conference"), "Center", { x: 83, y: 20, w: 10, h: 8 }));
 
-  const houseChamber: Rect = { x: 22, y: 21, w: 50, h: 23 };
+  const houseChamber: Rect = { x: 42, y: 21, w: 30, h: 23 };
   const wings: { chamber: "House" | "Senate"; flip: (r: Rect) => Rect }[] = [
     { chamber: "House", flip: (r) => r },
     { chamber: "Senate", flip: mirror },
@@ -182,7 +190,7 @@ export function buildLayout(committees: Committee[], plan?: Plan): Layout {
   const conveyors = {} as Layout["conveyors"];
 
   for (const { chamber, flip } of wings) {
-    const floorDock = flip({ x: 35, y: 0, w: 24, h: 0 });
+    const floorDock = flip({ x: 45, y: 0, w: 24, h: 0 });
     const name = names[chamber];
     const calendar = plan?.calendar ?? "Calendar";
     add(makeSite(`floor:${chamber}`, "chamber", `${name} Floor`, `${name} Floor`, chamber, chambers[chamber], {
@@ -190,9 +198,9 @@ export function buildLayout(committees: Committee[], plan?: Plan): Layout {
       w: floorDock.w,
     }));
     add(makeSite(`other_chamber:${chamber}`, "inbox", `${name} Inbox`, "Inbox", chamber, flip({ x: 73, y: 26, w: 6, h: 4 })));
-    add(makeSite(`calendar:${chamber}`, "calendar", `${name} ${calendar}`, calendar, chamber, flip({ x: 35, y: 48, w: 24, h: 6 })));
-    add(makeSite(`referral_desk:${chamber}`, "desk", `${name} Referral Desk`, "Referral Desk", chamber, flip({ x: 34, y: 93, w: 12, h: 5 })));
-    const hopper = flip({ x: 6, y: 93, w: 9, h: 5 });
+    add(makeSite(`calendar:${chamber}`, "calendar", `${name} ${calendar}`, calendar, chamber, flip({ x: 45, y: 48, w: 24, h: 6 })));
+    add(makeSite(`referral_desk:${chamber}`, "desk", `${name} Referral Desk`, "Referral Desk", chamber, flip({ x: 34, y: HOPPER_Y, w: 12, h: 5 })));
+    const hopper = flip({ x: 6, y: HOPPER_Y, w: 9, h: 5 });
     add(makeSite(`hopper:${chamber}`, "hopper", `${name} Hopper`, "Hopper", chamber, hopper));
     const desk = sites.get(`referral_desk:${chamber}`)!.rect;
     const beltY = hopper.y + 2.5;
@@ -210,7 +218,7 @@ export function buildLayout(committees: Committee[], plan?: Plan): Layout {
     own.forEach((committee, index) => {
       const col = index % across;
       const row = Math.floor(index / across);
-      const rect = flip(close ? { x: 5 + 9 * col, y: 57 + 7 * row, w: 8, h: 5 } : { x: 5 + 12 * col, y: 59 + 8 * row, w: 10, h: 5 });
+      const rect = flip(close ? { x: 5 + 9 * col, y: DISTRICT_TOP + 7 * row, w: 8, h: 5 } : { x: 5 + 12 * col, y: DISTRICT_TOP + 8 * row, w: 10, h: 5 });
       add(makeSite(`committee:${committee.code}`, "committee", committee.name, shortName(committee.name), chamber, rect));
     });
   }
@@ -219,7 +227,7 @@ export function buildLayout(committees: Committee[], plan?: Plan): Layout {
   joint.forEach((committee, index) => {
     add(makeSite(`committee:${committee.code}`, "committee", committee.name, shortName(committee.name), "Center", {
       x: 83,
-      y: 67 + 8 * index,
+      y: DISTRICT_TOP + 8 * index,
       w: 10,
       h: 5,
     }));
